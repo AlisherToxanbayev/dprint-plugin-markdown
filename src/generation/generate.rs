@@ -460,10 +460,12 @@ fn gen_nodes_within_breaks<'a>(nodes: &[Node<'a>], context: &mut Context<'a>) ->
             let new_line_count = context.get_new_lines_in_range(between_range.0, between_range.1);
 
             if new_line_count == 1 {
-              // Callout example:
-              // > [!NOTE]
-              // > Some note.
-              if is_callout_node(last_node, context) && !context.is_text_wrap_disabled() {
+              if context.preserves_break_between(between_range.0, between_range.1) {
+                items.push_signal(Signal::NewLine);
+              } else if is_callout_node(last_node, context) && !context.is_text_wrap_disabled() {
+                // Callout example:
+                // > [!NOTE]
+                // > Some note.
                 items.push_signal(Signal::NewLine); // force a newline
               } else if starts_block_at_line_start(node, context)
                 || text_can_be_wrapped_away(context) && node.starts_with_list_word()
@@ -711,8 +713,13 @@ fn gen_heading<'a>(heading: &Heading<'a>, context: &mut Context<'a>) -> PrintIte
       .first()
       .is_some_and(|child| child.starts_block_at_block_start(context.file_text))
   {
-    let children =
-      gen_setext_heading_children(heading, context).unwrap_or_else(|| gen_nodes(heading.children, context));
+    let children = if let Some(range) = multiline_trailing_brace_text_range(heading, context) {
+      context.with_preserved_break_range(range, |context| {
+        gen_setext_heading_children(heading, context).unwrap_or_else(|| gen_nodes(heading.children, context))
+      })
+    } else {
+      gen_setext_heading_children(heading, context).unwrap_or_else(|| gen_nodes(heading.children, context))
+    };
     let (children, cloned_children) = clone_items(children);
 
     // render the heading text with the actual line width so wrapping is
@@ -807,6 +814,25 @@ fn gen_setext_heading_children<'a>(heading: &Heading<'a>, context: &mut Context<
   }
   items.extend(context.with_no_text_wrap(|context| gen_text(&suffix, context)));
   Some(items)
+}
+
+fn multiline_trailing_brace_text_range(heading: &Heading, context: &Context) -> Option<(usize, usize)> {
+  if heading.style != HeadingStyle::Setext {
+    return None;
+  }
+  let source = heading.span.text(context.file_text);
+  let (content, _) = source.rsplit_once('\n')?;
+  let opening = content.rfind('{')?;
+  let candidate = &content[opening..];
+  if !candidate.ends_with('}')
+    || !candidate.contains('\n')
+    || candidate[1..candidate.len() - 1]
+      .chars()
+      .any(|character| matches!(character, '{' | '}' | '<' | '>' | '\\'))
+  {
+    return None;
+  }
+  Some((heading.span.start + opening, heading.span.start + content.len()))
 }
 
 fn has_multiline_trailing_brace_text(heading: &Heading, context: &Context) -> bool {

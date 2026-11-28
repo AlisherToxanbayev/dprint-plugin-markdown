@@ -246,6 +246,9 @@ pub struct Context<'a> {
   /// The range of the file the code blocks are formatted within, when only
   /// part of the file is being formatted.
   pub code_block_range: Option<std::ops::Range<usize>>,
+  /// The range of ordinary trailing brace text whose line breaks must be kept
+  /// in a generated Setext heading.
+  preserved_break_range: Option<(usize, usize)>,
   memoized_rc_paths: HashMap<MemoizedRcPathKind, Option<PrintItemPath<'a>>>,
   /// How much each of the paths above indents by, keyed by address, so that
   /// they can be told apart from the paths that hold generated content and
@@ -304,6 +307,7 @@ impl<'a> Context<'a> {
       format_code_block_text: Box::new(format_code_block_text),
       code_block_error,
       code_block_range: None,
+      preserved_break_range: None,
       memoized_rc_paths: HashMap::new(),
       memoized_rc_path_indents: HashMap::new(),
     }
@@ -586,6 +590,23 @@ impl<'a> Context<'a> {
     let result = func(self);
     self.dropped_breaks = previous;
     result
+  }
+
+  pub fn with_preserved_break_range<T>(
+    &mut self,
+    range: (usize, usize),
+    func: impl FnOnce(&mut Context<'a>) -> T,
+  ) -> T {
+    let previous = self.preserved_break_range.replace(range);
+    let result = func(self);
+    self.preserved_break_range = previous;
+    result
+  }
+
+  pub fn preserves_break_between(&self, start: usize, end: usize) -> bool {
+    self
+      .preserved_break_range
+      .is_some_and(|(range_start, range_end)| start < range_end && end > range_start)
   }
 
   /// Generates a run of nodes, `runs` holding the delimiter runs of the block

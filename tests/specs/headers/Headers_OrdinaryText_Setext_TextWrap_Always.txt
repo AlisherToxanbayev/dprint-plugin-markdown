@@ -1,0 +1,10 @@
+~~ lineWidth: 40, heading.kind: setext, textWrap: always ~~
+!! should preserve a line break in ordinary brace-delimited heading text !!
+Heading {.foo
+.bar}
+===
+
+[expect]
+Heading {.foo
+.bar}
+=============
