@@ -6,6 +6,8 @@ Team name: dprint heading attributes 2
 The specification consists of the file
 [heading-attributes-2-specification.md](heading-attributes-2-specification.md).
 
+Draft submission
+----------------
 
 ### Alisher Toxanbayev
 
@@ -88,3 +90,65 @@ Prompting GitHub Copilot in VS Code (model: Fusion, effort level: standard) with
 
 Applied: I ran the finding. With default settings the formatter turns `#### Heading {#id} ####` into `#### Heading {#id}`, and pulldown-cmark 0.13.4 reads no ID in the input but the ID `id` in the output. This is now row 7 of the verified-behavior table. The suggested fix (preserving the closing hashes) is a change to the formatter, not to the specification, so it was not added to the text.
 
+Final submission
+----------------
+
+### Alisher Toxanbayev
+
+GitHub userid: AlisherToxanbayev
+
+To be completed by this team member.
+
+### Azamat Ayapbergenov
+
+GitHub userid: azaayapbergenov
+
+#### Contributions
+
+Added regression fixtures and an LLM-assisted implementation that keeps heading attribute blocks intact and stops formatting from turning ordinary brace text into attributes, and checked the results with pulldown-cmark 0.13.4.
+
+#### Specification review rounds
+
+No specification review rounds were run for the final submission; the review rounds of the specification are listed in the draft submission above.
+
+#### Last specification review
+
+None for the final submission (see above).
+
+#### Implementation review rounds
+
+| Round | Findings | Main changes made |
+| ----- | -------- | ----------------- |
+| 1 | 4 | Fixed a rich inline node and a block on its own line being separated in Setext output, and added fixtures for IDs, ATX output and duplicate attributes; not applied: the trailing-whitespace finding, because its fixture already passed. |
+| 2 | 3 | Added a semantic pulldown-cmark test that compares event streams for eight inputs; not applied: the closing-hash finding (the closing `#` is not heading text) and the own-line rich node finding (its fixture already passes). |
+
+#### Last implementation review
+
+Prompting GitHub Copilot in VS Code (model: Fusion, effort level: standard) with the prompt below produced the following output; strikethrough indicates LLM output that I deemed incorrect or irrelevant.
+
+> Review the implementation of heading-attributes-2-specification.md (sections "Verified behavior of the current formatter" and "Required formatting behavior") in the current git repo. The implementation is `git diff main -- src tests`. Check that it does what the specification says, and look for bugs, panics (pay attention to byte-index slicing of text containing non-ASCII characters), non-idempotent output (formatting the output again must give the same output), behavior that differs from the specification, and gaps in the tests. Treat the specification as correct and do not review the specification itself.
+>
+> Do not edit any file. Report numbered findings in the chat. For each: a one-line title, a severity (high/medium/low), a short explanation and, where possible, an input that shows the problem with the actual and expected output. End with the number of findings and a one-line list of their titles.
+>
+> Findings already considered in earlier rounds, which must not be raised again:
+> - Trailing whitespace after a Setext attribute block prevents recognition: rejected, the fixture Headers_Attributes_TrailingWhitespace.txt passes.
+> - Rich inline node detached from its trailing block, and an own-line Setext block not moved to the final text line: fixed in an earlier round, with fixtures Headers_Attributes_RichNodePlusBlock.txt and Headers_Attributes_OwnLineBlock.txt.
+> - Missing fixtures for ID preservation, ATX output, and duplicate attributes: added in an earlier round.
+
+~~1. Synthetic closing hash changes ATX-converted multiline text — High. Converting `Heading {.foo\n.bar}\n===` to ATX produces `# Heading {.foo .bar} #`, although the implementation should not add an extra hash or join ordinary brace text into a new suffix. The added `#` becomes preserved heading text and is not present in the source.~~
+
+Rejected: the added `#` is an ATX closing sequence, not heading text. Running pulldown-cmark 0.13.4 on `# Heading {.foo .bar} #` gives the text `Heading {.foo .bar}` and no classes, so the meaning of the input is preserved. ATX cannot keep the line break, and the closing hash is the intended guard against the joined text becoming an attribute block.
+
+~~2. Own-line rich inline blocks are not moved reliably — Medium. Input such as `**bold**`, `{#id}`, `==` on three lines is not covered by the existing fixture and can retain the rich node and attribute block on separate physical lines, violating the final-line rule. The implementation's own-line handling only explicitly discovers a preceding plain-text word.~~
+
+Rejected: with the fixture Headers_Attributes_OwnLineRichNode.txt (input `**bold**`, `{#id}`, `==` on three lines) the formatter already outputs `**bold** {#id}` with a 14-character underline, and no source change was needed.
+
+3. Test coverage lacks semantic parser-oracle assertions — Medium. The added tests verify exact serialization only; they do not compare the complete pulldown-cmark event stream as required. This leaves metadata, inline nesting, custom attributes, malformed suffixes, and ATX-to-Setext conversions unverified, despite several matrix rows exposing these behaviors.
+
+End of findings: 3
+
+1. Synthetic closing hash changes ATX-converted multiline text
+2. Own-line rich inline blocks are not moved reliably
+3. Test coverage lacks semantic parser-oracle assertions
+
+Finding 3 was applied: pulldown-cmark 0.13.4 was added as a dev-dependency and the test tests/heading_attributes_semantics.rs compares the event streams of the original and the formatted text for eight inputs. In the first run seven passed and one differed only in a trailing space of the heading text, which comes from the test's soft-break normalization and not from the formatter; the normalization was adjusted to ignore trailing whitespace at the end of a heading, without weakening any other comparison.

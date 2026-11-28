@@ -1,0 +1,9 @@
+~~ lineWidth: 40, heading.kind: setext, textWrap: always ~~
+!! should keep a rich inline node and own-line attribute block together !!
+**bold**
+{#id}
+==
+
+[expect]
+**bold** {#id}
+==============
