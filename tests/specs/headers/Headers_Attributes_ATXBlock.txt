@@ -1,0 +1,5 @@
+!! should preserve an ATX block containing an ID and class with the default configuration !!
+# Heading {#my-id .class-one}
+
+[expect]
+# Heading {#my-id .class-one}

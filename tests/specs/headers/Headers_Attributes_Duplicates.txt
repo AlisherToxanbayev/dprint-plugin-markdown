@@ -1,0 +1,5 @@
+!! should preserve duplicate IDs, duplicate classes, and custom attributes by default !!
+# Heading {#one #two .a .a key=value}
+
+[expect]
+# Heading {#one #two .a .a key=value}

@@ -1,0 +1,8 @@
+~~ lineWidth: 40, heading.kind: setext, textWrap: always ~~
+!! should recognize and preserve a block after trailing spaces !!
+Heading {#my-id}   
+==
+
+[expect]
+Heading {#my-id}
+================

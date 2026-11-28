@@ -1,0 +1,5 @@
+!! should preserve an ID block with the default configuration !!
+# Heading {#my-id}
+
+[expect]
+# Heading {#my-id}
