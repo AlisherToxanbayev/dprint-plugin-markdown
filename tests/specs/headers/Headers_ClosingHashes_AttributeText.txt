@@ -1,0 +1,5 @@
+!! should preserve closing hashes after ordinary brace text !!
+#### Heading {#id} ####
+
+[expect]
+#### Heading {#id} ####

@@ -112,7 +112,9 @@ impl<'a, 'c> BlockParser<'a, 'c> {
     // trailing hashes close the heading when whitespace separates them from
     // its text
     let closing = content.text.trim_end_matches('#');
-    let content = if closing.len() != content.text.len() && (closing.is_empty() || closing.ends_with([' ', '\t'])) {
+    let has_closing_hashes =
+      closing.len() != content.text.len() && (closing.is_empty() || closing.ends_with([' ', '\t']));
+    let content = if has_closing_hashes && !closing.trim_end().ends_with('}') {
       let mut content = content;
       content.text = closing;
       content.trim_end()

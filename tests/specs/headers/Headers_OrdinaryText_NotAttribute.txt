@@ -1,0 +1,7 @@
+!! should not turn ordinary text into a heading attribute block !!
+Heading {.foo
+.bar}
+===
+
+[expect]
+# Heading {.foo .bar} #

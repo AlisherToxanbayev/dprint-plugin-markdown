@@ -711,7 +711,8 @@ fn gen_heading<'a>(heading: &Heading<'a>, context: &mut Context<'a>) -> PrintIte
       .first()
       .is_some_and(|child| child.starts_block_at_block_start(context.file_text))
   {
-    let children = gen_nodes(heading.children, context);
+    let children =
+      gen_setext_heading_children(heading, context).unwrap_or_else(|| gen_nodes(heading.children, context));
     let (children, cloned_children) = clone_items(children);
 
     // render the heading text with the actual line width so wrapping is
@@ -729,13 +730,14 @@ fn gen_heading<'a>(heading: &Heading<'a>, context: &mut Context<'a>) -> PrintIte
       return items;
     }
 
-    return gen_atx_heading(heading.level, children);
+    return gen_atx_heading(heading.level, children, false);
   }
 
   // atx headings apply to all levels.
   let escaped = closing_hashes_start(heading);
   let children = context.with_escaped_closing_hashes(escaped, |context| gen_nodes(heading.children, context));
-  return gen_atx_heading(heading.level, children);
+  let append_closing_hash = has_multiline_trailing_brace_text(heading, context);
+  return gen_atx_heading(heading.level, children, append_closing_hash);
 
   /// Where the text an atx heading ends with starts, when it ends with hashes
   /// that would be read as the sequence that closes the heading rather than as
@@ -751,6 +753,9 @@ fn gen_heading<'a>(heading: &Heading<'a>, context: &mut Context<'a>) -> PrintIte
     if before.len() == text.text.len() {
       return None; // it doesn't end with hashes at all
     }
+    if before.trim_end().ends_with('}') {
+      return None;
+    }
     // hashes written against the text before them are read as part of it,
     // unless there is no text before them for them to be part of
     let is_closing = before.is_empty() || before.ends_with([' ', '\t']);
@@ -758,7 +763,73 @@ fn gen_heading<'a>(heading: &Heading<'a>, context: &mut Context<'a>) -> PrintIte
   }
 }
 
-fn gen_atx_heading<'a>(level: u8, children: PrintItems<'a>) -> PrintItems<'a> {
+fn gen_setext_heading_children<'a>(heading: &Heading<'a>, context: &mut Context<'a>) -> Option<PrintItems<'a>> {
+  let Node::Text(text) = heading.children.last()? else {
+    return None;
+  };
+  let attribute_start = text.text.rfind('{')?;
+  let candidate = &text.text[attribute_start..];
+  if !candidate.ends_with('}')
+    || candidate[1..candidate.len() - 1]
+      .chars()
+      .any(|character| matches!(character, '{' | '}' | '<' | '>' | '\\' | '\r' | '\n'))
+  {
+    return None;
+  }
+
+  let preceding_text = text.text[..attribute_start].trim_end_matches([' ', '\t']);
+  let split_at = preceding_text.rfind([' ', '\t']);
+  let suffix_start = split_at.map(|index| index + 1).unwrap_or(0);
+  let prefix = Text {
+    span: Span::new(text.span.start, text.span.start + split_at.unwrap_or(0)),
+    text: &text.text[..split_at.unwrap_or(0)],
+  };
+  let suffix = Text {
+    span: Span::new(text.span.start + suffix_start, text.span.end),
+    text: &text.text[suffix_start..],
+  };
+
+  let previous_nodes = &heading.children[..heading.children.len() - 1];
+  let has_previous_nodes = !previous_nodes.is_empty();
+  let mut items = gen_nodes(previous_nodes, context);
+  if has_previous_nodes && split_at.is_some() {
+    items.extend(get_newline_wrapping_based_on_config(context, false));
+  }
+  if split_at.is_some() {
+    items.extend(gen_text(&prefix, context));
+  }
+  if has_previous_nodes || split_at.is_some() {
+    if has_previous_nodes && split_at.is_none() {
+      items.extend(get_newline_wrapping_based_on_config(context, false));
+    } else {
+      items.extend(get_space_or_newline_based_on_config(context, false));
+    }
+  }
+  items.extend(context.with_no_text_wrap(|context| gen_text(&suffix, context)));
+  Some(items)
+}
+
+fn has_multiline_trailing_brace_text(heading: &Heading, context: &Context) -> bool {
+  if heading.style != HeadingStyle::Setext {
+    return false;
+  }
+  let source = heading.span.text(context.file_text);
+  let Some((content, _)) = source.rsplit_once('\n') else {
+    return false;
+  };
+  let content = content.trim_end_matches([' ', '\t']);
+  let Some(opening) = content.rfind('{') else {
+    return false;
+  };
+  let candidate = &content[opening..];
+  candidate.ends_with('}')
+    && candidate.contains('\n')
+    && !candidate[1..candidate.len() - 1]
+      .chars()
+      .any(|character| matches!(character, '{' | '}' | '<' | '>' | '\\' | '\r'))
+}
+
+fn gen_atx_heading<'a>(level: u8, children: PrintItems<'a>, append_closing_hash: bool) -> PrintItems<'a> {
   let mut items = PrintItems::new(children.arena());
   items.push_sc(match level {
     1 => sc!("#"),
@@ -771,6 +842,10 @@ fn gen_atx_heading<'a>(level: u8, children: PrintItems<'a>) -> PrintItems<'a> {
   // an empty heading is just the number signs, so don't leave a trailing space
   items.push_signal(Signal::SpaceIfNotTrailing);
   items.extend(with_no_new_lines(children));
+  if append_closing_hash {
+    items.push_signal(Signal::SpaceIfNotTrailing);
+    items.push_sc(sc!("#"));
+  }
   items
 }
 

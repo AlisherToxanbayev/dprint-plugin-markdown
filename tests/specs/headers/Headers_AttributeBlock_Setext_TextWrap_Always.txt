@@ -1,0 +1,8 @@
+~~ lineWidth: 40, heading.kind: setext, textWrap: always ~~
+!! should keep the whole attribute block with the final heading word !!
+# Heading text here {#my-id .class-one .class-two .class-three}
+
+[expect]
+Heading text
+here {#my-id .class-one .class-two .class-three}
+================================================

@@ -1,0 +1,11 @@
+!! should leave headings without attribute blocks unchanged !!
+# Heading
+
+[expect]
+# Heading
+
+!! should leave a trailing heading attribute block unchanged !!
+# Heading {#id}
+
+[expect]
+# Heading {#id}
