@@ -1,0 +1,8 @@
+~~ lineWidth: 40, heading.kind: setext, textWrap: always ~~
+!! should keep a strong node and attribute block together on the final line !!
+# Short words and then **bold text** {#my-id}
+
+[expect]
+Short words and then
+**bold text** {#my-id}
+======================

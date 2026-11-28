@@ -1,0 +1,11 @@
+~~ lineWidth: 40, heading.kind: setext, textWrap: always ~~
+!! should move an own-line attribute block onto the final heading text line !!
+First Setext line
+Second Setext line
+{#my-id}
+==
+
+[expect]
+First Setext line Second Setext
+line {#my-id}
+===============================

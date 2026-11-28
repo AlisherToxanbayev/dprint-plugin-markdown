@@ -798,6 +798,83 @@ fn gen_setext_heading_children<'a>(heading: &Heading<'a>, context: &mut Context<
 
   let previous_nodes = &heading.children[..heading.children.len() - 1];
   let has_previous_nodes = !previous_nodes.is_empty();
+
+  if preceding_text.is_empty()
+    && previous_nodes
+      .last()
+      .is_some_and(|node| matches!(node, Node::SoftBreak(_)))
+  {
+    if let Some((previous_text_index, previous_text)) =
+      previous_nodes
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(index, node)| match node {
+          Node::Text(text) => Some((index, text)),
+          _ => None,
+        })
+    {
+      let word_split_at = previous_text.text.rfind([' ', '\t']);
+      let word_start = word_split_at.map(|index| index + 1).unwrap_or(0);
+      let prefix = Text {
+        span: Span::new(
+          previous_text.span.start,
+          previous_text.span.start + word_split_at.unwrap_or(0),
+        ),
+        text: &previous_text.text[..word_split_at.unwrap_or(0)],
+      };
+      let word = Text {
+        span: Span::new(previous_text.span.start + word_start, previous_text.span.end),
+        text: &previous_text.text[word_start..],
+      };
+      let preceding_nodes = &previous_nodes[..previous_text_index];
+      let trailing_nodes = &previous_nodes[previous_text_index + 1..];
+      let mut items = gen_nodes(preceding_nodes, context);
+      if !preceding_nodes.is_empty() {
+        items.extend(get_newline_wrapping_based_on_config(context, false));
+      }
+      if word_split_at.is_some() {
+        items.extend(gen_text(&prefix, context));
+      }
+      if !preceding_nodes.is_empty() || word_split_at.is_some() {
+        items.extend(get_space_or_newline_based_on_config(context, false));
+      }
+      items.extend(context.with_no_text_wrap(|context| {
+        let mut items = gen_text(&word, context);
+        items.extend(gen_nodes(trailing_nodes, context));
+        items.push_space();
+        items.extend(gen_text(&suffix, context));
+        items
+      }));
+      return Some(items);
+    }
+  }
+
+  if split_at.is_none() && previous_nodes.last().is_some_and(is_rich_inline_node) {
+    let rich_node_index = previous_nodes.len() - 1;
+    let preceding_nodes = &previous_nodes[..rich_node_index];
+    let separator_len = suffix.text.len() - suffix.text.trim_start_matches([' ', '\t']).len();
+    let has_separator = separator_len > 0
+      || context.file_text[previous_nodes[rich_node_index].span().end..text.span.start].contains([' ', '\t']);
+    let suffix = Text {
+      span: Span::new(suffix.span.start + separator_len, suffix.span.end),
+      text: &suffix.text[separator_len..],
+    };
+    let mut items = gen_nodes(preceding_nodes, context);
+    if !preceding_nodes.is_empty() {
+      items.extend(get_newline_wrapping_based_on_config(context, false));
+    }
+    items.extend(context.with_no_text_wrap(|context| {
+      let mut items = gen_nodes(&previous_nodes[rich_node_index..], context);
+      if has_separator {
+        items.push_space();
+      }
+      items.extend(gen_text(&suffix, context));
+      items
+    }));
+    return Some(items);
+  }
+
   let mut items = gen_nodes(previous_nodes, context);
   if has_previous_nodes && split_at.is_some() {
     items.extend(get_newline_wrapping_based_on_config(context, false));
@@ -814,6 +891,10 @@ fn gen_setext_heading_children<'a>(heading: &Heading<'a>, context: &mut Context<
   }
   items.extend(context.with_no_text_wrap(|context| gen_text(&suffix, context)));
   Some(items)
+}
+
+fn is_rich_inline_node(node: &Node) -> bool {
+  is_inline_node(node) && !matches!(node, Node::Text(_) | Node::SoftBreak(_) | Node::HardBreak(_))
 }
 
 fn multiline_trailing_brace_text_range(heading: &Heading, context: &Context) -> Option<(usize, usize)> {
